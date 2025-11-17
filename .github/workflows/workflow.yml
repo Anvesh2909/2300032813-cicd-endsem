@@ -4,7 +4,6 @@ on:
   push:
     branches: ["main"]
 
-# Minimal required permissions for building + deploying to GitHub Pages
 permissions:
   contents: read
   pages: write
@@ -31,7 +30,6 @@ jobs:
         id: build
         run: |
           npm run build
-          # ensure build produced ./dist (adjust if your build directory is different)
           if [ ! -d "./dist" ]; then
             echo "Error: ./dist not found after build"
             ls -la
@@ -39,7 +37,6 @@ jobs:
           fi
 
       - name: Preview build (smoke test)
-        # starts a tiny static server and performs a simple HTTP 200 smoke check
         run: |
           npm exec --yes serve -- -s ./dist -l 5000 &
           for i in {1..30}; do
@@ -58,13 +55,12 @@ jobs:
           fi
 
       - name: Upload build for Pages
-        # Official GitHub Pages flow: upload artifact produced by build
-        uses: actions/upload-pages-artifact@v1
+        uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
 
       - name: Deploy to GitHub Pages
-        uses: actions/deploy-pages@v1
+        uses: actions/deploy-pages@v4
 
       - name: Success message
         run: echo "Frontend built and deployed to GitHub Pages (if configured)."
