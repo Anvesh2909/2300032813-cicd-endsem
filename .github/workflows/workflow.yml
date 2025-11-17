@@ -27,16 +27,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run tests
-        # Optional: run unit tests before building. Remove or change command if you don't have tests.
-        run: npm test
-        continue-on-error: false
+      - name: Run tests if present
+        # Runs npm test only when package.json contains a "test" script.
+        run: |
+          if node -e "const p=require('./package.json'); process.exit(p && p.scripts && p.scripts.test ? 0 : 1)"; then
+            echo "test script found — running npm test"
+            npm test
+          else
+            echo "No test script in package.json — skipping tests"
+          fi
 
       - name: Build production bundle
         id: build
         run: |
           npm run build
-          # If your build outputs to a different folder, change the echo below.
           echo "dist_path=./dist" >> $GITHUB_OUTPUT
 
       - name: Upload dist as artifact
@@ -46,13 +50,8 @@ jobs:
           path: ./dist
 
       - name: Preview build (smoke test)
-        # Starts a static server on the runner, waits for it to respond, then curls the root.
-        # This verifies the build can be served. The background server is killed at step end.
         run: |
-          # install a lightweight static server (no global install required)
           npm exec --yes serve -- -s ./dist -l 5000 &
-
-          # wait for the server to come up (max ~30s)
           for i in {1..30}; do
             if curl -sSf http://localhost:5000/ > /dev/null; then
               echo "Server is up"
@@ -61,30 +60,9 @@ jobs:
             echo "Waiting for server..."
             sleep 1
           done
-
-          # simple smoke check - ensure index.html returns 200 and contains a common string (adjust if needed)
           STATUS_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5000/)
           echo "HTTP status: $STATUS_CODE"
           if [ "$STATUS_CODE" != "200" ]; then
             echo "Smoke test failed: HTTP $STATUS_CODE"
             exit 1
           fi
-
-      # -------------------------
-      # OPTIONAL: Build & push Docker image to GHCR
-      # Remove comments to enable. Requires: repo write permissions + GITHUB_TOKEN (already available).
-      # -------------------------
-      # - name: Login to GitHub Container Registry
-      #   uses: docker/login-action@v2
-      #   with:
-      #     registry: ghcr.io
-      #     username: ${{ github.actor }}
-      #     password: ${{ secrets.GITHUB_TOKEN }}
-      #
-      # - name: Build and push Docker image
-      #   uses: docker/build-push-action@v4
-      #   with:
-      #     context: .
-      #     push: true
-      #     tags: ghcr.io/${{ github.repository_owner }}/frontend:${{ github.sha }}
-      #     file: ./Dockerfile  # change path if you have another Dockerfile
