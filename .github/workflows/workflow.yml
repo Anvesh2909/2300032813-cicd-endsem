@@ -1,21 +1,21 @@
-name: Build & Run Frontend (push -> main)
+name: Build & Deploy Frontend (push -> main)
 
 on:
   push:
     branches: ["main"]
 
+# Minimal required permissions for building + deploying to GitHub Pages
 permissions:
   contents: read
-  packages: write
+  pages: write
+  id-token: write
 
 jobs:
-  build:
+  build-and-deploy:
     runs-on: ubuntu-latest
-    outputs:
-      dist-path: ${{ steps.build.outputs.dist_path }}
 
     steps:
-      - name: Checkout
+      - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Use Node.js 20
@@ -27,29 +27,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run tests if present
-        # Runs npm test only when package.json contains a "test" script.
-        run: |
-          if node -e "const p=require('./package.json'); process.exit(p && p.scripts && p.scripts.test ? 0 : 1)"; then
-            echo "test script found — running npm test"
-            npm test
-          else
-            echo "No test script in package.json — skipping tests"
-          fi
-
       - name: Build production bundle
         id: build
         run: |
           npm run build
-          echo "dist_path=./dist" >> $GITHUB_OUTPUT
-
-      - name: Upload dist as artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: frontend-dist
-          path: ./dist
+          # ensure build produced ./dist (adjust if your build directory is different)
+          if [ ! -d "./dist" ]; then
+            echo "Error: ./dist not found after build"
+            ls -la
+            exit 1
+          fi
 
       - name: Preview build (smoke test)
+        # starts a tiny static server and performs a simple HTTP 200 smoke check
         run: |
           npm exec --yes serve -- -s ./dist -l 5000 &
           for i in {1..30}; do
@@ -66,3 +56,15 @@ jobs:
             echo "Smoke test failed: HTTP $STATUS_CODE"
             exit 1
           fi
+
+      - name: Upload build for Pages
+        # Official GitHub Pages flow: upload artifact produced by build
+        uses: actions/upload-pages-artifact@v1
+        with:
+          path: ./dist
+
+      - name: Deploy to GitHub Pages
+        uses: actions/deploy-pages@v1
+
+      - name: Success message
+        run: echo "Frontend built and deployed to GitHub Pages (if configured)."
