@@ -1,0 +1,58 @@
+name: Build Frontend (push -> main)
+
+on:
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: read
+  packages: write   # needed if you enable GHCR push later
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      dist-path: ${{ steps.build.outputs.dist_path }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build production bundle
+        run: npm run build
+        # Ensure your build outputs to ./dist (Vite default). Adjust if different.
+
+      - name: Upload dist as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: ./dist
+
+      # -------------------------
+      # OPTIONAL: Build & push Docker image to GHCR
+      # Remove comments to enable. Requires: repo write permissions + GITHUB_TOKEN (already available).
+      # Uncomment and set image name below if you want to push a runtime image later.
+      # -------------------------
+      #- name: Login to GitHub Container Registry
+      #  uses: docker/login-action@v2
+      #  with:
+      #    registry: ghcr.io
+      #    username: ${{ github.actor }}
+      #    password: ${{ secrets.GITHUB_TOKEN }}
+      #
+      #- name: Build and push Docker image
+      #  uses: docker/build-push-action@v4
+      #  with:
+      #    context: .
+      #    push: true
+      #    tags: ghcr.io/${{ github.repository_owner }}/frontend:${{ github.sha }}
+      #    file: ./Dockerfile  # change path if you have another Dockerfile
